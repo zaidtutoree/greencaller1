@@ -37,6 +37,22 @@ interface CallDetail {
   created_at: string;
 }
 
+// PostgREST caps every request at 1000 rows, so pull call_history in pages.
+// Read-only reporting: nothing here touches the live call path.
+const PAGE_SIZE = 1000;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function fetchAllCallHistory<T>(select: string, apply: (q: any) => any): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await apply(supabase.from("call_history").select(select)).range(from, from + PAGE_SIZE - 1);
+    if (error) { console.error("call_history fetch failed", error); break; }
+    const rows = (data || []) as T[];
+    all.push(...rows);
+    if (rows.length < PAGE_SIZE) break;
+  }
+  return all;
+}
+
 const UserCallUsage = () => {
   const [userUsages, setUserUsages] = useState<UserUsage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,10 +79,11 @@ const UserCallUsage = () => {
       return;
     }
 
-    // Fetch all call history
-    const { data: calls } = await supabase
-      .from("call_history")
-      .select("user_id, duration");
+    // Fetch all call history (paged, see fetchAllCallHistory)
+    const calls = await fetchAllCallHistory<{ user_id: string | null; duration: number | null }>(
+      "user_id, duration",
+      (q) => q.order("created_at", { ascending: true }),
+    );
 
     // Calculate total minutes per user
     const usageMap = new Map<string, number>();
@@ -93,13 +110,12 @@ const UserCallUsage = () => {
     setDialogOpen(true);
     setDetailsLoading(true);
 
-    const { data } = await supabase
-      .from("call_history")
-      .select("*")
-      .eq("user_id", user.userId)
-      .order("created_at", { ascending: false });
+    const data = await fetchAllCallHistory<CallDetail>(
+      "*",
+      (q) => q.eq("user_id", user.userId).order("created_at", { ascending: false }),
+    );
 
-    setCallDetails(data || []);
+    setCallDetails(data);
     setDetailsLoading(false);
   };
 

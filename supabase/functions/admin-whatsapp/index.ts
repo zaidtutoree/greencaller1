@@ -104,12 +104,16 @@ serve(async (req) => {
     // ── list ──────────────────────────────────────────────────────────────
     if (action === "list") {
       const [{ data: accounts, error: e1 }, { data: users, error: e2 }, { data: numbers, error: e3 }] = await Promise.all([
-        admin.from("whatsapp_accounts").select("*, profiles:user_id(id, full_name, email, company_name, account_type)").order("created_at", { ascending: false }),
+        admin.from("whatsapp_accounts").select("*").order("created_at", { ascending: false }),
         admin.from("profiles").select("id, full_name, email, company_name, account_type").order("full_name", { ascending: true }),
         admin.from("phone_numbers").select("phone_number, assigned_to, provider, is_active").not("assigned_to", "is", null),
       ]);
       if (e1 || e2 || e3) return json({ error: (e1 || e2 || e3)!.message }, 500);
-      return json({ accounts: accounts || [], users: users || [], numbers: numbers || [] });
+      // Attach the profile in code: whatsapp_accounts.user_id has two relationships (profiles and
+      // whatsapp_secrets), so a PostgREST embed on user_id is ambiguous.
+      const byId = new Map((users || []).map((u) => [u.id, u]));
+      const withProfiles = (accounts || []).map((a) => ({ ...a, profiles: byId.get(a.user_id) ?? null }));
+      return json({ accounts: withProfiles, users: users || [], numbers: numbers || [] });
     }
 
     // ── enable ────────────────────────────────────────────────────────────
