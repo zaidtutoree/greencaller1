@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -28,7 +28,7 @@ interface Readiness {
   errors: string[];
 }
 interface UserOpt { id: string; full_name: string | null; email: string | null; company_name: string | null; account_type: string; }
-interface NumberRow { phone_number: string; assigned_to: string | null; provider: string; is_active: boolean | null; }
+interface NumberRow { phone_number: string; assigned_to: string | null; provider: string; is_active: boolean | null; company_name?: string | null; }
 interface Account {
   user_id: string;
   enabled: boolean;
@@ -107,10 +107,23 @@ export const WhatsAppAdmin = () => {
 
   useEffect(() => { load(); check(); }, [load, check]);
 
-  const userNumbers = useMemo(
-    () => numbers.filter((n) => n.assigned_to === selUser && n.is_active !== false),
-    [numbers, selUser],
-  );
+  // The user's numbers: assigned directly to them, or shared company numbers (matched by
+  // company_name, which is how enterprise accounts get their numbers). Everything else that is
+  // active is offered as "other Greencaller numbers" so a spare number can be used for WhatsApp.
+  const selUserRow = users.find((u) => u.id === selUser);
+  const userNumbers = useMemo(() => {
+    if (!selUser) return [] as NumberRow[];
+    const company = (selUserRow?.company_name || "").trim().toLowerCase();
+    return numbers.filter((n) =>
+      n.is_active !== false &&
+      (n.assigned_to === selUser || (!!company && (n.company_name || "").trim().toLowerCase() === company)),
+    );
+  }, [numbers, selUser, selUserRow]);
+  const otherNumbers = useMemo(() => {
+    if (!selUser) return [] as NumberRow[];
+    const inUse = new Set(accounts.map((a) => a.phone_number).filter(Boolean));
+    return numbers.filter((n) => n.is_active !== false && !userNumbers.includes(n) && !inUse.has(n.phone_number));
+  }, [numbers, selUser, userNumbers, accounts]);
   useEffect(() => { setSelNumber(userNumbers[0]?.phone_number || ""); setCustomNumber(""); }, [selUser, userNumbers]);
 
   const enable = async () => {
@@ -249,8 +262,27 @@ export const WhatsAppAdmin = () => {
               <Select value={selNumber} onValueChange={setSelNumber} disabled={!selUser}>
                 <SelectTrigger><SelectValue placeholder={selUser ? "Choose a number" : "Pick a user first"} /></SelectTrigger>
                 <SelectContent>
-                  {userNumbers.map((n) => <SelectItem key={n.phone_number} value={n.phone_number}>{n.phone_number} <span className="text-muted-foreground">· {n.provider}</span></SelectItem>)}
-                  <SelectItem value="__custom">Other number…</SelectItem>
+                  {userNumbers.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>{selUserRow?.full_name || selUserRow?.email || "User"}'s numbers</SelectLabel>
+                      {userNumbers.map((n) => (
+                        <SelectItem key={n.phone_number} value={n.phone_number}>
+                          {n.phone_number} <span className="text-muted-foreground">· {n.assigned_to === selUser ? "assigned" : "company"}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
+                  {otherNumbers.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>Other Greencaller numbers</SelectLabel>
+                      {otherNumbers.map((n) => (
+                        <SelectItem key={n.phone_number} value={n.phone_number}>
+                          {n.phone_number} <span className="text-muted-foreground">· {n.assigned_to ? "assigned to someone else" : n.company_name ? n.company_name : "unassigned"}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
+                  <SelectItem value="__custom">Other number (not in Greencaller)…</SelectItem>
                 </SelectContent>
               </Select>
               {selNumber === "__custom" && (
