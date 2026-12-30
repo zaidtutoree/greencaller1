@@ -275,7 +275,7 @@ const Dashboard = () => {
       <div className="min-h-screen flex w-full">
         <AppSidebar userEmail={user?.email} />
         
-        <div className="flex-1 flex flex-col">
+        <div className="flex-1 flex flex-col min-w-0">
           <header className="border-b bg-card h-16 flex items-center justify-between px-4">
             <SidebarTrigger />
             <SidebarModeButton
@@ -315,7 +315,11 @@ const Dashboard = () => {
               <Route path="recordings" element={<CallRecordings userId={user?.id} />} />
               <Route path="notes" element={<CallNotes userId={user?.id} />} />
               <Route path="ai-assistant" element={<AIAssistant userId={user?.id} />} />
-              <Route path="whatsapp" element={<WhatsAppView userId={user?.id} />} />
+              <Route path="whatsapp" element={
+                <div className="h-[calc(100vh-8rem)] min-h-[28rem] overflow-hidden rounded-lg border bg-card">
+                  <WhatsAppView userId={user?.id} />
+                </div>
+              } />
             </Routes>
             </div>
           </main>

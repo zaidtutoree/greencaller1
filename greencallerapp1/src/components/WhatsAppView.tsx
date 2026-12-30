@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { format, formatDistanceToNow, isToday, isYesterday } from "date-fns";
 import {
   AlertTriangle, Camera, Check, CheckCheck, Clock, Copy, CreditCard, ExternalLink, FileText, Image as ImageIcon, Loader2,
-  MessageCircle, MessageSquarePlus, RefreshCw, RotateCcw, Search, Send, Settings, X,
+  ArrowLeft, MessageCircle, MessageSquarePlus, RefreshCw, RotateCcw, Search, Send, Settings, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -97,6 +97,21 @@ const CATEGORIES: { value: string; label: string }[] = [
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const withinWindow = (c: Conversation | null) => !!c?.last_inbound_at && Date.now() - new Date(c.last_inbound_at).getTime() < WINDOW_MS;
 const isElectron = typeof navigator !== "undefined" && /electron/i.test(navigator.userAgent);
+
+// Render bare http(s) URLs in a message body as links. Everything else is plain text.
+const URL_RE = /(https?:\/\/[^\s<>"]+)/g;
+function Linkify({ text }: { text: string }) {
+  const parts = text.split(URL_RE);
+  return (
+    <>
+      {parts.map((p, i) =>
+        /^https?:\/\//.test(p)
+          ? <a key={i} href={p} target="_blank" rel="noreferrer" className="text-sky-700 underline">{p}</a>
+          : <span key={i}>{p}</span>,
+      )}
+    </>
+  );
+}
 const BILLING_NOTE_KEY = "wa_billing_note_dismissed";
 
 const fmtTime = (iso: string) => {
@@ -624,20 +639,20 @@ export const WhatsAppView = ({ userId }: WhatsAppViewProps) => {
   };
 
   return (
-    <div className="flex h-full min-h-[calc(100vh-8rem)] flex-col">
+    <div className="flex h-full min-h-[24rem] flex-col overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between gap-3 border-b bg-white px-4 py-3">
-        <div className="flex items-center gap-3">
-          <Avatar className="h-10 w-10">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-white px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar className="h-10 w-10 shrink-0">
             <AvatarImage src={account.profile_photo_url || undefined} />
             <AvatarFallback className="bg-emerald-100 text-emerald-800">{initials(account.display_name || "WA")}</AvatarFallback>
           </Avatar>
-          <div>
-            <div className="flex items-center gap-2 font-semibold">{account.display_name || "WhatsApp Business"} <Badge variant="secondary" className="bg-emerald-100 font-normal text-emerald-800">Connected</Badge></div>
-            <div className="font-mono text-xs text-muted-foreground">{account.connected_phone_number}</div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 font-semibold"><span className="truncate">{account.display_name || "WhatsApp Business"}</span> <Badge variant="secondary" className="shrink-0 bg-emerald-100 font-normal text-emerald-800">Connected</Badge></div>
+            <div className="truncate font-mono text-xs text-muted-foreground">{account.connected_phone_number}</div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex shrink-0 gap-2">
           <Button size="sm" variant="outline" onClick={() => { setNewChatOpen(true); loadTemplates(); }}><MessageSquarePlus className="mr-1.5 h-4 w-4" /> New chat</Button>
           <Button size="sm" variant="outline" onClick={openSettings}><Settings className="mr-1.5 h-4 w-4" /> Profile &amp; settings</Button>
         </div>
@@ -654,9 +669,9 @@ export const WhatsAppView = ({ userId }: WhatsAppViewProps) => {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
-        {/* Conversation list */}
-        <aside className="flex w-80 shrink-0 flex-col border-r bg-white">
+      <div className="flex min-h-0 min-w-0 flex-1">
+        {/* Conversation list (full width on narrow screens, hidden there while a chat is open) */}
+        <aside className={cn("w-full shrink-0 flex-col border-r bg-white md:flex md:w-80", active ? "hidden" : "flex")}>
           <div className="relative border-b p-3">
             <Search className="pointer-events-none absolute left-5 top-5 h-4 w-4 text-muted-foreground" />
             <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search chats" className="h-9 pl-8" />
@@ -688,7 +703,7 @@ export const WhatsAppView = ({ userId }: WhatsAppViewProps) => {
         </aside>
 
         {/* Thread */}
-        <main className="flex min-w-0 flex-1 flex-col bg-[#efeae2]">
+        <main className={cn("min-w-0 flex-1 flex-col bg-[#efeae2] md:flex", active ? "flex" : "hidden")}>
           {!active ? (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-muted-foreground">
               <MessageCircle className="mb-3 h-10 w-10" />
@@ -696,22 +711,25 @@ export const WhatsAppView = ({ userId }: WhatsAppViewProps) => {
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-between border-b bg-white px-4 py-2.5">
-                <div>
-                  <div className="text-sm font-medium">{active.contact_name || active.contact_number}</div>
-                  <div className="text-xs text-muted-foreground">{active.contact_name ? active.contact_number : (active.last_inbound_at ? `Last message ${formatDistanceToNow(new Date(active.last_inbound_at), { addSuffix: true })}` : "No messages from them yet")}</div>
+              <div className="flex items-center justify-between gap-2 border-b bg-white px-3 py-2.5 md:px-4">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 md:hidden" onClick={() => setActiveId(null)} title="Back to chats"><ArrowLeft className="h-4 w-4" /></Button>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{active.contact_name || active.contact_number}</div>
+                    <div className="truncate text-xs text-muted-foreground">{active.contact_name ? active.contact_number : (active.last_inbound_at ? `Last message ${formatDistanceToNow(new Date(active.last_inbound_at), { addSuffix: true })}` : "No messages from them yet")}</div>
+                  </div>
                 </div>
-                <Button size="sm" variant="ghost" onClick={() => { const n = window.prompt("Contact name", active.contact_name || ""); if (n !== null) { supabase.from("whatsapp_conversations").update({ contact_name: n.trim() || null }).eq("id", active.id).then(loadConversations); } }}>
+                <Button size="sm" variant="ghost" className="shrink-0" onClick={() => { const n = window.prompt("Contact name", active.contact_name || ""); if (n !== null) { supabase.from("whatsapp_conversations").update({ contact_name: n.trim() || null }).eq("id", active.id).then(loadConversations); } }}>
                   Rename
                 </Button>
               </div>
 
-              <div className="flex-1 space-y-1.5 overflow-y-auto px-6 py-4">
+              <div className="min-w-0 flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden px-3 py-4 md:px-6">
                 {messages.map((m) => (
-                  <div key={m.id} className={cn("flex", m.direction === "outbound" ? "justify-end" : "justify-start")}>
-                    <div className={cn("max-w-[70%] rounded-lg px-3 py-1.5 text-sm shadow-sm", m.direction === "outbound" ? "bg-[#d9fdd3]" : "bg-white")}>
+                  <div key={m.id} className={cn("flex min-w-0", m.direction === "outbound" ? "justify-end" : "justify-start")}>
+                    <div className={cn("min-w-0 max-w-[85%] rounded-lg px-3 py-1.5 text-sm shadow-sm md:max-w-[70%]", m.direction === "outbound" ? "bg-[#d9fdd3]" : "bg-white")}>
                       <MediaBubble m={m} />
-                      {m.body && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
+                      {m.body && <div className="whitespace-pre-wrap [overflow-wrap:anywhere]"><Linkify text={m.body} /></div>}
                       <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-muted-foreground">
                         {m.message_type === "template" && <span className="rounded bg-black/5 px-1">template</span>}
                         {fmtTime(m.created_at)} <StatusIcon m={m} />
