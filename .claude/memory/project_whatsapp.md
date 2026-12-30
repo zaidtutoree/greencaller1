@@ -1,6 +1,6 @@
 ---
 name: WhatsApp Business (Meta Cloud API direct)
-description: Per-user WhatsApp tab — admin grants it on a number, user connects THEIR OWN Meta business via Embedded Signup in-page, chat + business profile in-app. Meta bills the customer. Tables, functions, secrets, Meta app setup, traps.
+description: Per-user WhatsApp tab with two modes — "managed" (number added to Greencaller's own WABA via API, admin verifies the code, Greencaller bills ~£4/mo) or "customer" (user connects THEIR OWN Meta business via Embedded Signup, Meta bills them). Chat + profile in-app. Tables, functions, secrets, Meta app setup, pricing, App Review, traps.
 type: project
 ---
 
@@ -62,6 +62,46 @@ Embedded Signup config), `META_WEBHOOK_VERIFY_TOKEN` (any random string). Redepl
    account_update, phone_number_name_update). Readiness goes green.
 5. Customers must add a payment method in WhatsApp Manager (tech-provider model: Meta bills them).
    Error 131030 on send = still in test mode / no payment method.
+
+## Managed mode (added 2026-12-30)
+Zaid wants to sell WhatsApp to one-person businesses as a flat ~£4/month add-on with zero Meta headache,
+so `whatsapp_accounts.mode` ('customer' | 'managed', migration `20261230000000_whatsapp_managed.sql`):
+- **managed**: admin picks user + number + display name → `admin-whatsapp enable {mode:"managed"}` adds the
+  number to GREENCALLER's WABA (`POST /{META_MANAGED_WABA_ID}/phone_numbers {cc, phone_number, verified_name}`,
+  reuses it if already there), then a Verify dialog: `managed_request_code {method: SMS|VOICE}` →
+  `managed_verify {code}` (`/verify_code`) → `/register {pin}` → connected. `managed_register` retries
+  registration; `managed_code_hint` looks for a WhatsApp code in `messages` (Twilio-format inbound SMS table —
+  only works if Telnyx SMS is routed there). Voice OTP rings the number → user answers in Greencaller.
+- Token: `whatsapp_secrets.access_token = 'managed'` marker; `loadSecrets()` swaps it for the
+  `META_MANAGED_TOKEN` secret (system-user token, permanent). Rotating the token = change the secret only.
+  Send / webhook / profile code is unchanged — it all goes through `loadSecrets`.
+- Secrets: `META_MANAGED_WABA_ID`, `META_MANAGED_TOKEN` (Business settings → System users → Add → assign the
+  WABA with full control → Generate token with whatsapp_business_messaging + whatsapp_business_management).
+  Admin readiness card has a "Managed WhatsApp" block; **Run setup** also does `POST /{waba}/subscribed_apps`.
+- User side: managed + not connected shows "being set up" card (no Connect button); billing banner, WhatsApp
+  Manager links and `reset`/`complete` are disabled for managed rows.
+- Templates are per WABA, so all managed customers share Greencaller's templates → create generic ones with
+  the business name as a parameter (e.g. "Hi {{1}}, this is {{2}} following up…"). No in-app template editor yet.
+- Advanced Access / App Review is NOT needed for managed numbers (own WABA, standard access suffices); it
+  is only needed for the customer mode. Business verification of the Greencaller portfolio raises the
+  per-WABA number cap (2 unverified → ~120) and messaging limits.
+- Risk: Greencaller is the sender in Meta's eyes; one spammy customer can hurt the shared WABA. Consider a
+  per-customer template cap + Stripe meter overage later. Leaving = number migration out of our WABA.
+
+## Meta pricing (checked 2026-12-30)
+Per delivered message since 2026-10-01. UK ≈ $0.064 marketing, $0.022 utility/authentication; service
+(free-text replies inside the 24-h window) first 1,000 per **phone number** per calendar month free, then
+≈ $0.022. Inbound never charged. Utility templates inside the window are charged (no longer free).
+Messaging limit (250 → 2,000 → 10,000…) = unique customers the business may *start* conversations with per
+rolling 24 h; replies never count. Phone WhatsApp Business app has none of this (quick replies are free).
+
+## App Review (submitted 2026-12-27)
+Allowed-usage screencast = Connect via Embedded Signup → inbox → reply → profile; "1 of 1 API calls" counter
+needs a real send + up to 24 h. Data handling: processor Supabase (IT/cloud, Sweden + US), controller
+"Tutoree Limited", UK, no national-security requests, policies = legality review + data minimisation +
+documentation. Reviewer instructions require a Website platform (App settings → Basic → Add platform);
+test login = info@greencaller.co.uk (already connected) — change its password after review. Facebook
+Login question = No (Embedded Signup uses Facebook Login for Business only to connect a WABA).
 
 ## Traps
 - Business token from code exchange is a *business integration system user token* (non-expiring

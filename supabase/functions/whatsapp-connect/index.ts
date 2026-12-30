@@ -63,6 +63,7 @@ serve(async (req) => {
     if (action === "status") return json({ account: publicAccount(account) });
 
     if (action === "reset") {
+      if (account.mode === "managed") return json({ error: "This WhatsApp number is managed by Greencaller. Contact support if something is wrong." }, 400);
       if (account.status === "connected") return json({ error: "Connected accounts can only be removed by an administrator." }, 400);
       await admin.from("whatsapp_secrets").delete().eq("user_id", user.id);
       const current = await save({ status: "not_connected", waba_id: null, phone_number_id: null, business_id: null, signup_state: null, last_error: null });
@@ -71,6 +72,7 @@ serve(async (req) => {
 
     // ── complete (Embedded Signup finished in the browser) ────────────────
     if (action === "complete") {
+      if (account.mode === "managed") return json({ error: "This WhatsApp number is set up by Greencaller; there is nothing to connect." }, 400);
       if (!META_APP_ID || !META_APP_SECRET) return json({ error: "WhatsApp signup is not configured yet. Ask your administrator." }, 500);
       const { code, waba_id, phone_number_id, business_id } = body as { code?: string; waba_id?: string; phone_number_id?: string; business_id?: string };
       if (!code) return json({ error: "Missing signup code." }, 400);

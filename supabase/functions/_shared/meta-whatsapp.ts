@@ -8,6 +8,13 @@ export const META_APP_ID = Deno.env.get("META_APP_ID") || "";
 export const META_APP_SECRET = Deno.env.get("META_APP_SECRET") || "";
 export const META_CONFIG_ID = Deno.env.get("META_CONFIG_ID") || "";
 export const META_WEBHOOK_VERIFY_TOKEN = Deno.env.get("META_WEBHOOK_VERIFY_TOKEN") || "";
+// Managed mode: Greencaller-owned WhatsApp Business Account + a permanent system-user token
+// (Business settings → System users → generate token with whatsapp_business_messaging and
+// whatsapp_business_management, assets: that WABA). Customer numbers are added to this WABA.
+export const META_MANAGED_WABA_ID = Deno.env.get("META_MANAGED_WABA_ID") || "";
+export const META_MANAGED_TOKEN = Deno.env.get("META_MANAGED_TOKEN") || "";
+/** Stored in whatsapp_secrets.access_token for managed rows; resolved to META_MANAGED_TOKEN at call time. */
+export const MANAGED_TOKEN_MARKER = "managed";
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -65,6 +72,24 @@ export const toE164 = (raw: unknown): string | null => {
 };
 export const digitsOnly = (s: string | null | undefined) => (s || "").replace(/\D/g, "");
 
+// Country calling codes Meta needs split out when adding a number to a WABA (longest match wins).
+const CALLING_CODES = new Set([
+  "1", "7", "20", "27", "30", "31", "32", "33", "34", "36", "39", "40", "41", "43", "44", "45", "46", "47", "48", "49",
+  "51", "52", "53", "54", "55", "56", "57", "58", "60", "61", "62", "63", "64", "65", "66", "81", "82", "84", "86", "90", "91", "92", "93", "94", "95", "98",
+  "212", "213", "216", "218", "220", "221", "233", "234", "251", "254", "255", "256", "260", "263", "264", "265", "267",
+  "351", "352", "353", "354", "355", "356", "357", "358", "359", "370", "371", "372", "373", "374", "375", "376", "377", "378", "380", "381", "382", "385", "386", "387", "389",
+  "420", "421", "423", "852", "853", "855", "856", "880", "886", "960", "961", "962", "963", "964", "965", "966", "967", "968", "970", "971", "972", "973", "974", "975", "976", "977", "992", "993", "994", "995", "996", "998",
+]);
+/** "+443301900213" → { cc: "44", national: "3301900213" }; null if the prefix is unknown. */
+export const splitE164 = (e164: string): { cc: string; national: string } | null => {
+  const d = digitsOnly(e164);
+  for (const len of [3, 2, 1]) {
+    const cc = d.slice(0, len);
+    if (CALLING_CODES.has(cc) && d.length > len) return { cc, national: d.slice(len) };
+  }
+  return null;
+};
+
 export interface AccountRow {
   user_id: string;
   enabled: boolean;
@@ -80,7 +105,10 @@ export interface AccountRow {
 
 export async function loadSecrets(admin: SupabaseClient, userId: string): Promise<{ access_token: string | null; pin: string | null }> {
   const { data } = await admin.from("whatsapp_secrets").select("access_token, pin").eq("user_id", userId).maybeSingle();
-  return { access_token: data?.access_token ?? null, pin: data?.pin ?? null };
+  const stored = data?.access_token ?? null;
+  // Managed numbers share Greencaller's system-user token, which lives only in the secrets store.
+  const access_token = stored === MANAGED_TOKEN_MARKER ? (META_MANAGED_TOKEN || null) : stored;
+  return { access_token, pin: data?.pin ?? null };
 }
 
 /** Map Meta's business profile object onto our whatsapp_accounts columns. */

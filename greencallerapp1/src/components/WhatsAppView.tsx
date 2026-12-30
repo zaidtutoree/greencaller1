@@ -23,6 +23,7 @@ interface Account {
   enabled: boolean;
   phone_number: string | null;
   status: "not_connected" | "connecting" | "connected" | "failed";
+  mode: "customer" | "managed";
   signup_state: string | null;
   waba_id: string | null;
   phone_number_id: string | null;
@@ -540,6 +541,33 @@ export const WhatsAppView = ({ userId }: WhatsAppViewProps) => {
   }
 
   // ── Not connected / connecting / failed ───────────────────────────────
+  if (!connected && account.mode === "managed") {
+    return (
+      <div className="mx-auto max-w-2xl p-6">
+        <div className="rounded-xl border bg-white p-8 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100"><MessageCircle className="h-6 w-6 text-emerald-700" /></div>
+            <div>
+              <h2 className="text-xl font-semibold">WhatsApp is being set up</h2>
+              <p className="text-sm text-muted-foreground">Greencaller is activating WhatsApp on your number. Nothing to do on your side.</p>
+            </div>
+          </div>
+          <div className="mt-6 rounded-lg border bg-muted/30 p-4">
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">Your WhatsApp number</div>
+            <div className="mt-1 font-mono text-2xl font-semibold">{account.phone_number || "Not assigned yet"}</div>
+          </div>
+          <div className="mt-6 flex items-center gap-3 rounded-lg border bg-amber-50 p-4 text-sm text-amber-900">
+            {account.status === "failed" ? <AlertTriangle className="h-4 w-4 shrink-0" /> : <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}
+            <div>
+              <div className="font-medium">{account.status === "failed" ? "Setup needs attention from Greencaller support." : "Activation in progress."}</div>
+              <div className="text-xs">This page updates by itself as soon as WhatsApp is live. Your subscription covers WhatsApp; there is nothing to pay Meta.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!connected) {
     const connecting = account.status === "connecting" || busy;
     const failed = account.status === "failed";
@@ -658,7 +686,7 @@ export const WhatsAppView = ({ userId }: WhatsAppViewProps) => {
         </div>
       </div>
 
-      {showBilling && (
+      {showBilling && account.mode !== "managed" && (
         <div className="flex items-center gap-3 border-b bg-sky-50 px-4 py-2 text-xs text-sky-900">
           <CreditCard className="h-4 w-4 shrink-0" />
           <span className="flex-1">
@@ -786,9 +814,15 @@ export const WhatsAppView = ({ userId }: WhatsAppViewProps) => {
                 <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading templates…</div>
               ) : templates.length === 0 ? (
                 <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
-                  No approved templates yet. Create templates in{" "}
-                  <a href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noreferrer" className="underline">WhatsApp Manager</a>;
-                  once Meta approves them they appear here. Until then you can only reply to customers who message you first.
+                  {account.mode === "managed" ? (
+                    <>No message templates are available yet. Ask Greencaller support to add one. Until then you can reply to customers who message you first.</>
+                  ) : (
+                    <>
+                      No approved templates yet. Create templates in{" "}
+                      <a href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noreferrer" className="underline">WhatsApp Manager</a>;
+                      once Meta approves them they appear here. Until then you can only reply to customers who message you first.
+                    </>
+                  )}
                 </p>
               ) : (
                 <Select value={tplName} onValueChange={setTplName}>
@@ -871,11 +905,18 @@ export const WhatsAppView = ({ userId }: WhatsAppViewProps) => {
             </div>
             <div className="space-y-1.5"><Label>Address</Label><Input value={profile.address || ""} maxLength={256} onChange={(e) => setProfile((p) => ({ ...p, address: e.target.value }))} /></div>
             <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
-              Number <span className="font-mono">{account.connected_phone_number}</span> · WhatsApp Business Account {account.waba_id}
+              Number <span className="font-mono">{account.connected_phone_number}</span>
+              {account.mode !== "managed" && <> · WhatsApp Business Account {account.waba_id}</>}
               {account.connected_at && <> · connected {format(new Date(account.connected_at), "d MMM yyyy")}</>}
               <br />
-              Billing, templates and quality rating live in{" "}
-              <a href="https://business.facebook.com/wa/manage/home/" target="_blank" rel="noreferrer" className="underline">WhatsApp Manager</a>.
+              {account.mode === "managed" ? (
+                <>WhatsApp is managed by Greencaller and included in your subscription. Contact support for templates or to move the number.</>
+              ) : (
+                <>
+                  Billing, templates and quality rating live in{" "}
+                  <a href="https://business.facebook.com/wa/manage/home/" target="_blank" rel="noreferrer" className="underline">WhatsApp Manager</a>.
+                </>
+              )}
             </div>
           </div>
           <DialogFooter>

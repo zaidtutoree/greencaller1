@@ -87,4 +87,4 @@ To make Claude Code's auto-memory pick up the notes on a new machine, copy `.cla
 | Desk phone (Yealink) | project_deskphone | Own credential connection + on-demand credential per handset; `sip_uri_calling_preference` must be set |
 | iOS push / logout | project_ios_push_tokens | Stale `device_tokens` rang a logged-out iPhone; logout hooks in the Expo repo |
 | CRM | project_crm | `/crm` CSV upload → editable grid in `crm_sheets` (jsonb columns/rows); single account via `is_crm_user()` RLS |
-| WhatsApp | project_whatsapp | Per-user tab granted by admin; Meta Cloud API direct (customer owns WABA, Meta bills them); Embedded Signup in-page; `META_*` secrets; `whatsapp_*` tables |
+| WhatsApp | project_whatsapp | Per-user tab; `mode` managed (number in Greencaller's own WABA via API, admin verifies code, flat fee) or customer (own Meta via Embedded Signup, Meta bills them); `META_*` secrets; `whatsapp_*` tables |
