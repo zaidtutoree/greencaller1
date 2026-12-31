@@ -261,7 +261,9 @@ serve(async (req) => {
       }
       const { error } = await admin.from("whatsapp_accounts").upsert(row, { onConflict: "user_id" });
       if (error) return json({ error: error.message }, 500);
-      if (numberChanged || modeChanged) await admin.from("whatsapp_secrets").delete().eq("user_id", userId);
+      // A new number means a fresh token + PIN. A mode switch keeps the PIN: the number may still
+      // carry the two-step PIN we set when it was first registered, and re-registering needs it.
+      if (numberChanged) await admin.from("whatsapp_secrets").delete().eq("user_id", userId);
 
       const effectiveMode = mode || existing?.mode || "customer";
       if (effectiveMode === "managed" && (!existing || numberChanged || modeChanged || existing.status !== "connected")) {

@@ -194,6 +194,26 @@ export const WhatsAppAdmin = () => {
     }
   };
 
+  // Customer-mode row → managed: same user, same number, keeps the stored PIN and conversations.
+  const switchToManaged = async (a: Account) => {
+    if (!a.phone_number) return;
+    const name = window.prompt("Display name customers will see on WhatsApp", a.display_name || a.profiles?.company_name || "");
+    if (name === null) return;
+    setBusyUser(a.user_id);
+    try {
+      const d = await call({ action: "enable", userId: a.user_id, phoneNumber: a.phone_number, mode: "managed", displayName: name.trim() });
+      const acc = d.account as Account | undefined;
+      await load();
+      if (acc?.status === "connected") toast({ title: "Now managed", description: `${a.phone_number} is live in Greencaller's WhatsApp account.` });
+      else if (acc?.status === "failed") toast({ title: "Setup problem", description: acc.last_error || "See the accounts list.", variant: "destructive" });
+      else if (acc) { toast({ title: "Number added", description: "Now send the verification code and enter it." }); setCode(""); setVerifyFor({ ...acc, profiles: a.profiles }); }
+    } catch (e: unknown) {
+      toast({ title: "Could not switch", description: (e as Error).message, variant: "destructive" });
+    } finally {
+      setBusyUser(null);
+    }
+  };
+
   const toggle = async (a: Account) => {
     setBusyUser(a.user_id);
     try {
@@ -469,6 +489,11 @@ export const WhatsAppAdmin = () => {
                       {a.last_error && <div className="text-destructive">{a.last_error}</div>}
                     </td>
                     <td className="px-3 py-3 text-right whitespace-nowrap">
+                      {a.mode !== "managed" && a.enabled && managedConfigured && (
+                        <Button size="sm" variant="outline" className="mr-1" onClick={() => switchToManaged(a)} disabled={busyUser === a.user_id} title="Move this number into Greencaller's WhatsApp account">
+                          Switch to managed
+                        </Button>
+                      )}
                       {needsVerification(a) && (
                         <Button size="sm" variant="outline" className="mr-1" onClick={() => { setCode(""); setVerifyFor(a); }} disabled={busyUser === a.user_id}>
                           <KeyRound className="mr-1.5 h-4 w-4" /> Verify
